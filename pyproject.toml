@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "price-monitor"
+version = "1.0.0"
+description = "Мониторинг цен конкурентов: фото ценников → проверка → Excel"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Автор проекта «Мониторинг цен конкурентов»"}]
+dependencies = [
+    "streamlit==1.65.0",
+    "openpyxl==3.1.5",
+    "Pillow==12.3.0",
+    "numpy==2.2.6",
+    "pandas==2.3.3",
+    "opencv-python==5.1.0.95",
+    "zxing-cpp==3.1.1",
+    "rapidocr-onnxruntime==1.4.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "pytest-cov==7.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,0 +1,22 @@
+# Виртуальное окружение и кэши
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Рабочие данные (база, фото, выгрузки)
+data/*
+!data/.gitkeep
+
+# Секреты и локальные настройки
+.env
+
+# Excel-файлы, кроме документации
+*.xlsx
+
+# Системный мусор
+Thumbs.db
+desktop.ini
+.DS_Store
