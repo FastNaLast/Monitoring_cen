@@ -50,8 +50,6 @@ DB_PATH = Path(
 ORIGINALS_DIR = DATA_DIR / "originals"      # копии исходных фотографий
 TMP_DIR = DATA_DIR / "tmp"                  # временные повёрнутые копии
 EXPORTS_DIR = DATA_DIR / "exports"          # готовые Excel-файлы
-DEMO_DIR = DATA_DIR / "demo"                # демонстрационные ценники
-DEMO_MANIFEST = DEMO_DIR / "manifest.json"  # текст для демо-режима без OCR
 
 # Модели OCR: скачиваются один раз скриптом scripts/download_ocr_model.py.
 MODELS_DIR = DATA_DIR / "models"
@@ -70,7 +68,7 @@ EKAT_TZ = timezone(timedelta(hours=5), name="UTC+5")
 
 def ensure_dirs() -> None:
     """Создаёт рабочие папки при первом запуске."""
-    for folder in (DATA_DIR, ORIGINALS_DIR, TMP_DIR, EXPORTS_DIR, DEMO_DIR, MODELS_DIR):
+    for folder in (DATA_DIR, ORIGINALS_DIR, TMP_DIR, EXPORTS_DIR, MODELS_DIR):
         folder.mkdir(parents=True, exist_ok=True)
 
 

@@ -26,7 +26,6 @@ from price_monitor.barcode import BarcodeScanner
 from price_monitor.config import (
     DATA_DIR,
     DB_PATH,
-    DEMO_DIR,
     EXPORTS_DIR,
     MAX_FILE_MB,
     MAX_PIXELS,
@@ -34,7 +33,6 @@ from price_monitor.config import (
     resolve_data_path,
 )
 from price_monitor.db import DatabaseManager
-from price_monitor.demo import generate_demo_images
 from price_monitor.export import ExcelReportBuilder
 from price_monitor.importer import FolderImporter
 from price_monitor.models import PhotoStatus, SecondPriceType, money
@@ -118,7 +116,6 @@ def get_service(engine: str) -> ProcessingService:
         get_scanner(),
         get_recognizer(engine),
         PriceParser(),
-        use_demo_manifest=bool(st.session_state.get("use_demo_manifest", True)),
     )
 
 
@@ -380,8 +377,8 @@ def page_import(db: DatabaseManager, engine: str) -> None:
     scanner = get_scanner()
     if not recognizer.available:
         st.info(
-            "OCR не установлен — будет работать демо-режим на демонстрационных "
-            "ценниках или ручной ввод. Установка: `pip install rapidocr-onnxruntime`."
+            "OCR не установлен — останется ручной ввод. "
+            "Установка: `pip install rapidocr-onnxruntime`."
         )
     elif "кириллица" not in recognizer.model_note:
         st.warning(
@@ -423,40 +420,6 @@ def page_import(db: DatabaseManager, engine: str) -> None:
         summary = service.process_batch(batch.id, progress=on_progress)
         st.session_state["_process_summary"] = summary
         st.rerun()
-
-    with st.expander("🎬 Демо-данные для защиты (18 примеров из ТЗ)"):
-        st.write(
-            "Генератор создаст ценники со всеми контрольными случаями: обычный, "
-            "акция, «2 за 150», цена по карте, за кг, ведущий ноль, блик и т.д."
-        )
-        st.toggle(
-            "Для демо-ценников брать эталонный текст из манифеста",
-            value=True,
-            key="use_demo_manifest",
-            help=(
-                "Так защита проекта не зависит от качества OCR. Настоящие "
-                "фотографии всё равно распознаются моделью."
-            ),
-        )
-        col_demo1, col_demo2 = st.columns(2)
-        if col_demo1.button("Сгенерировать ценники", width="stretch"):
-            created = generate_demo_images()
-            st.success(f"Создано {len(created)} картинок в `{DEMO_DIR / 'images'}`")
-        if col_demo2.button(
-            "Создать демо-партию", type="primary", width="stretch"
-        ):
-            generate_demo_images()
-            demo_id = db.create_batch(
-                "Демо-конкурент", "Демо-магазин", date.today().isoformat(),
-                note="Партия для защиты проекта",
-            )
-            outcome = importer.import_folder(demo_id, DEMO_DIR / "images")
-            st.session_state["active_batch_id"] = demo_id
-            set_flash(
-                "success",
-                f"Демо-партия #{demo_id}: {outcome.as_text()}",
-            )
-            st.rerun()
 
     _show_queue_table(db, batch.id)
 
@@ -969,11 +932,6 @@ def page_settings(db: DatabaseManager, engine: str) -> None:
         "RapidOCR и zxing-cpp — Apache-2.0, Streamlit — Apache-2.0, "
         "openpyxl — MIT. Полный список: `docs/THIRD_PARTY_LICENSES.md`."
     )
-
-    st.subheader("Демо-данные")
-    if st.button("Пересоздать 18 демонстрационных ценников", width="stretch"):
-        created = generate_demo_images()
-        st.success(f"Создано {len(created)} файлов в `{DEMO_DIR / 'images'}`")
 
 
 # ---------------------------------------------------------------------------

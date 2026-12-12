@@ -82,10 +82,6 @@ class FolderImporter:
             self._accept(batch_id, str(name), bytes(data), outcome)
         return outcome
 
-    def import_demo_folder(self, batch_id: int, folder: Path) -> ImportOutcome:
-        """То же, что import_folder, но без права менять демо-файлы."""
-        return self.import_folder(batch_id, folder, recursive=False)
-
     # ------------------------------------------------------------------
     # Внутренняя логика
     # ------------------------------------------------------------------

@@ -11,14 +11,13 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Callable, Optional
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .barcode import BarcodeScanner
-from .config import DEMO_MANIFEST, TMP_DIR, resolve_data_path
+from .config import TMP_DIR, resolve_data_path
 from .db import DatabaseManager
 from .models import Photo, PhotoStatus, ProcessSummary
 from .ocr_engine import TextRecognizer
@@ -34,18 +33,13 @@ class ProcessingService:
         scanner: Optional[BarcodeScanner] = None,
         recognizer: Optional[TextRecognizer] = None,
         parser: Optional[PriceParser] = None,
-        demo_manifest: Optional[Path] = DEMO_MANIFEST,
         tmp_dir: Path = TMP_DIR,
-        use_demo_manifest: bool = True,
     ) -> None:
         self.db = db
         self.scanner = scanner or BarcodeScanner()
         self.recognizer = recognizer or TextRecognizer()
         self.parser = parser or PriceParser()
-        self.demo_manifest = Path(demo_manifest) if demo_manifest else None
         self.tmp_dir = Path(tmp_dir)
-        self.use_demo_manifest = use_demo_manifest
-        self._demo_cache: Optional[dict] = None
 
     # ------------------------------------------------------------------
     def recognize_photo(self, photo_id: int) -> tuple[bool, str]:
@@ -79,43 +73,25 @@ class ProcessingService:
         lines: list[tuple[str, float]] = []
         engine_name = ""
         engine_version = ""
-        demo_note = None
 
-        # Демонстрационные ценники — эталонные примеры из ТЗ. Для них
-        # берём текст из манифеста: показ на защите не должен зависеть
-        # от качества OCR. Настоящие фотографии идут через распознавание.
-        demo_lines = (
-            self._demo_lines(photo.filename) if self.use_demo_manifest else None
-        )
-        if demo_lines:
-            lines = demo_lines
-            engine_name = "Демо-манифест"
-            engine_version = "1.0"
-            demo_note = (
-                "Демонстрационный ценник: текст взят из манифеста (эталон ТЗ), "
-                "а не распознан с фото"
-            )
-        else:
-            recognition = None
-            try:
-                recognition = self.recognizer.recognize(oriented)
-            except Exception as exc:
-                notes.append(f"OCR недоступен: {exc}")
+        recognition = None
+        try:
+            recognition = self.recognizer.recognize(oriented)
+        except Exception as exc:
+            notes.append(f"OCR недоступен: {exc}")
 
-            if recognition is not None and not recognition.error:
-                lines = [(b.text, b.confidence) for b in recognition.blocks]
-                engine_name = recognition.engine_name
-                engine_version = recognition.engine_version
-            elif recognition is not None and recognition.error:
-                notes.append(recognition.error)
+        if recognition is not None and not recognition.error:
+            lines = [(b.text, b.confidence) for b in recognition.blocks]
+            engine_name = recognition.engine_name
+            engine_version = recognition.engine_version
+        elif recognition is not None and recognition.error:
+            notes.append(recognition.error)
 
         try:
             parsed = self.parser.parse(
                 lines, decoded_barcode=barcode, decoded_format=barcode_format,
                 decoder_notes=notes,
             )
-            if demo_note:
-                parsed.reasons.insert(0, demo_note)
             self.db.save_observation(
                 photo_id,
                 parsed,
@@ -174,25 +150,3 @@ class ProcessingService:
                 image = image.convert("RGB")
             image.save(target, "JPEG", quality=95)
         return target
-
-    # ------------------------------------------------------------------
-    def _demo_lines(self, filename: str) -> Optional[list[tuple[str, float]]]:
-        """Текст демо-ценника из манифеста — только если OCR недоступен."""
-        if not self.demo_manifest or not self.demo_manifest.exists():
-            return None
-        if self._demo_cache is None:
-            try:
-                self._demo_cache = json.loads(
-                    self.demo_manifest.read_text(encoding="utf-8")
-                )
-            except (OSError, json.JSONDecodeError):
-                self._demo_cache = {}
-        entry = self._demo_cache.get(filename)
-        if not entry:
-            return None
-        texts = entry.get("lines") or []
-        confidences = entry.get("confidences") or [0.9] * len(texts)
-        return [
-            (str(text), float(conf))
-            for text, conf in zip(texts, confidences)
-        ]
