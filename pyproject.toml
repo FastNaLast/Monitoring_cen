@@ -9,7 +9,7 @@ description = "Мониторинг цен конкурентов: фото це
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
-authors = [{name = "ДАНИИЛ МИТИН"}]
+authors = [{name = "Даниил Митин"}]
 dependencies = [
     "streamlit==1.65.0",
     "openpyxl==3.1.5",
