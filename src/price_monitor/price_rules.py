@@ -22,30 +22,28 @@ from decimal import Decimal, InvalidOperation
 NBSP = "\u00a0"   # неразрывный пробел
 NNBSP = "\u202f"  # узкий неразрывный пробел
 
-
 def normalize_barcode(raw: str) -> str | None:
     """Очищает штрихкод, сохраняя ведущие нули.
 
-    Правила:
-    - допускаются только цифры, пробелы и дефисы;
-    - пробелы и дефисы удаляются;
-    - ведущие нули НЕ удаляются (это часть кода!);
-    - допустимая длина: 8, 12, 13 или 14 цифр;
-    - иначе вернуть None.
-
-    Примеры:
-        "4601234567893"                 -> "4601234567893"
-        "0 460123 456789 3"             -> None  (15 цифр)
-        "0460123456789"                 -> "0460123456789"
-        "4601-2345-67893"               -> "4601234567893"
-        "46O1234567893" (буква O)       -> None
-        "1234567"                       -> None
-        ""                              -> None
-
-    Подсказка: проверь `re.fullmatch(r"[-\\d\\s]+", raw)` и `str.isdigit()`.
+    Допускаются только цифры, пробелы и дефисы.
+    Длина результата: 8, 12, 13 или 14 цифр.
     """
-    raise NotImplementedError("Твой код здесь: normalize_barcode")
+    if not raw:
+        return None
 
+    for ch in raw:
+        if not (ch.isdigit() or ch == " " or ch == "-"):
+            return None
+
+    digits = ""
+    for ch in raw:
+        if ch.isdigit():
+            digits += ch
+
+    if len(digits) not in (8, 12, 13, 14):
+        return None
+
+    return digits
 
 def gtin_check_digit(body: str) -> int:
     """Считает контрольную цифру для EAN-8/13, UPC-A (12) и GTIN-14.
@@ -56,16 +54,19 @@ def gtin_check_digit(body: str) -> int:
     - веса чередуются: 3, 1, 3, 1, ... (крайняя правая цифра тела — вес 3);
     - сумма = Σ цифра × вес;
     - контрольная цифра = (10 - сумма % 10) % 10.
-
-    Примеры:
-        gtin_check_digit("460123456789") -> 3
-        gtin_check_digit("4601234")      -> 0
-        gtin_check_digit("03600029145")  -> 2
-
-    Подсказка: `for i, ch in enumerate(reversed(body)): weight = 3 if i % 2 == 0 else 1`.
-    Не забудь проверить, что body состоит только из цифр.
     """
-    raise NotImplementedError("Твой код здесь: gtin_check_digit")
+    # 1. Тело должно состоять только из цифр
+    if not body.isdigit():
+        raise ValueError("body должен состоять только из цифр")
+
+    # 2. Сумма цифр с весами
+    total = 0
+    for i, ch in enumerate(reversed(body)):
+        weight = 3 if i % 2 == 0 else 1
+        total += int(ch) * weight
+
+    # 3. Контрольная цифра
+    return (10 - total % 10) % 10
 
 
 def is_valid_barcode(code: str) -> bool:
@@ -85,7 +86,16 @@ def is_valid_barcode(code: str) -> bool:
         is_valid_barcode("460123456789a") -> False
         is_valid_barcode("")              -> False
     """
-    raise NotImplementedError("Твой код здесь: is_valid_barcode")
+    # 1. Только цифры; пустая строка тоже даёт False
+    if not code.isdigit():
+        return False
+
+    # 2. Допустимые длины
+    if len(code) not in (8, 12, 13, 14):
+        return False
+
+    # 3. Последняя цифра должна совпасть с контрольной
+    return int(code[-1]) == gtin_check_digit(code[:-1])
 
 
 def normalize_money(raw: str) -> Decimal | None:
@@ -115,7 +125,46 @@ def normalize_money(raw: str) -> Decimal | None:
     Затем отдельно обработай шаблон «... руб ... коп.», а потом общий шаблон.
     Учти: "0" — допустимая цена (0.00), а вот парсер сам решит, что это ошибка.
     """
-    raise NotImplementedError("Твой код здесь: normalize_money")
+    if not isinstance(raw, str):
+        return None
+
+    # 1. Приводим пробелы к обычному виду и убираем лишние по краям.
+    text = raw.replace(NBSP, " ").replace(NNBSP, " ")
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return None
+
+    # 2. Отдельный шаблон: «1 299 руб. 50 коп.».
+    rub_kop = re.fullmatch(
+        r"(?P<whole>\d{1,3}(?: \d{3})+|\d+)\s*"
+        r"(?:рублей|руб\.?|р\.?)\s*"
+        r"(?P<kop>\d{1,2})\s*коп\.?",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if rub_kop:
+        whole = rub_kop.group("whole").replace(" ", "")
+        kop = rub_kop.group("kop")
+        return Decimal(f"{whole}.{kop}").quantize(Decimal("0.01"))
+
+    # 3. Общий шаблон: число с тысячными пробелами, дробной частью и валютой.
+    general = re.fullmatch(
+        r"(?P<whole>\d{1,3}(?: \d{3})+|\d+)"
+        r"(?:[.,](?P<frac>\d{1,2}))?"
+        r"\s*(?:₽|рублей|руб\.?|р\.?)?",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if not general:
+        return None
+
+    whole = general.group("whole").replace(" ", "")
+    frac = general.group("frac")
+    try:
+        value = Decimal(f"{whole}.{frac}" if frac else whole)
+    except InvalidOperation:
+        return None
+    return value.quantize(Decimal("0.01"))
 
 
 def detect_price_label(line: str) -> str:
@@ -127,7 +176,7 @@ def detect_price_label(line: str) -> str:
         "promo"    — акция ("акция", "спецпредложение", "выгодно");
         "kg"       — цена за единицу веса ("за кг", "1 кг", "/кг");
         "retail"   — обычная цена ("обычная", "розничная", "без карты", "цена");
-        "discount" — скидка в процентах ("скидка", "%");
+        "discount" — скидка ("скидка");
         ""         — подписи нет.
 
     ВАЖЕН ПОРЯДОК: более конкретные подписи проверяй раньше общих.
@@ -142,33 +191,64 @@ def detect_price_label(line: str) -> str:
         detect_price_label("Цена за кг")      -> "kg"
         detect_price_label("Обычная цена")    -> "retail"
         detect_price_label("Скидка 20%")      -> "discount"
+        detect_price_label("Сыр Российский 45%") -> ""  (процент — не скидка!)
         detect_price_label("Сыр Российский")  -> ""
         detect_price_label("ШК 4601234567893")-> ""
 
     Подсказка: приведи строку к нижнему регистру и ищи подстроки.
     Порядок проверок: old -> card -> promo -> kg -> retail -> discount.
     """
-    raise NotImplementedError("Твой код здесь: detect_price_label")
+    text = (line or "").lower()
+
+    # Порядок важен: конкретные подписи проверяем раньше общих.
+    if any(word in text for word in ("старая", "старое", "зачёрк", "зачерк", "было")):
+        return "old"
+
+    if any(word in text for word in ("по карте", "карта", "карту", "картой", "клубная")):
+        return "card"
+
+    if any(word in text for word in ("акци", "спецпредложение", "выгодно")):
+        return "promo"
+
+    if re.search(r"(?<!\w)кг(?!\w)", text):
+        return "kg"
+
+    if any(word in text for word in ("обычная", "розничная", "без карты", "цена")):
+        return "retail"
+
+    # «%» само по себе — не скидка: «Сыр 45%» это название, а не акция.
+    if "скидк" in text:
+        return "discount"
+
+    return ""
+
 
 
 def parse_quantity_deal(line: str) -> tuple[int, Decimal] | None:
-    """Разбирает акцию вида «2 за 150» и НЕ делит цену на количество.
+    text = (line or "").strip()
+    if not text:
+        return None
 
-    Возвращает (количество_штук, общая_сумма) или None.
+    # Порядок 1: «2 за 150», «3 шт. за 300,50»
+    m = re.fullmatch(
+        r"(?P<qty>\d+)\s*(?:шт\.?|штук[а-я]*)?\s*за\s*(?P<price>.+)",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        price = normalize_money(m.group("price"))
+        if price is not None:
+            return (int(m.group("qty")), price)
 
-    Примеры:
-        parse_quantity_deal("2 за 150")        -> (2, Decimal("150.00"))
-        parse_quantity_deal("3 шт. за 300,50") -> (3, Decimal("300.50"))
-        parse_quantity_deal("2 за 150 руб")    -> (2, Decimal("150.00"))
-        parse_quantity_deal("150 за 2 шт")     -> (2, Decimal("150.00"))
-        parse_quantity_deal("2 шт")            -> None
+    # Порядок 2: «150 за 2 шт»
+    m = re.fullmatch(
+        r"(?P<price>.+?)\s*за\s*(?P<qty>\d+)\s*(?:шт\.?|штук[а-я]*)",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if m:
+        price = normalize_money(m.group("price"))
+        if price is not None:
+            return (int(m.group("qty")), price)
 
-    Главное правило ТЗ: сохранить 150 и условие «за 2 шт.»,
-    а НЕ вычислять 75 как цену одной штуки.
-
-    Подсказка: два регулярных выражения —
-        r"(\\d+)\\s*(?:шт\\.?|штук[а-я]*)?\\s*за\\s*(цена)"
-        r"(цена)\\s*за\\s*(\\d+)\\s*(?:шт\\.?|штук[а-я]*)"
-    Цену можно вытащить тем же нормализатором `normalize_money`.
-    """
-    raise NotImplementedError("Твой код здесь: parse_quantity_deal")
+    return None

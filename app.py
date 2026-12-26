@@ -134,11 +134,9 @@ def render_flash() -> None:
 
 def local_ip() -> str:
     try:
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.connect(("8.8.8.8", 80))
-        ip = sock.getsockname()[0]
-        sock.close()
-        return ip
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
     except OSError:
         return "127.0.0.1"
 
@@ -754,7 +752,8 @@ def _render_photo(photo) -> None:
         st.error(f"Файл не найден: {path}")
         return
     try:
-        image = Image.open(path)
+        with Image.open(path) as source:
+            image = source.copy()
         rotation = int(st.session_state.get(f"rot_{photo.id}", 0))
         if rotation:
             image = image.rotate(-rotation, expand=True)
@@ -806,9 +805,21 @@ def page_export(db: DatabaseManager) -> None:
     )
 
     key = f"excel_bytes_{batch.id}"
+    sig_key = f"excel_sig_{batch.id}"
+    signature = (
+        stats["total"],
+        stats["confirmed_rows"],
+        stats["review_rows"],
+        tuple(sorted(stats["by_status"].items())),
+        max((row.get("updated_at") or "" for row in rows), default=""),
+    )
+    if key in st.session_state and st.session_state.get(sig_key) != signature:
+        st.session_state.pop(key, None)
+
     if st.button("Сформировать Excel", type="primary", width="stretch"):
         builder = ExcelReportBuilder(db)
         st.session_state[key] = builder.build_bytes(batch.id)
+        st.session_state[sig_key] = signature
         st.success("Файл готов — кнопка скачивания ниже.")
 
     if key in st.session_state:

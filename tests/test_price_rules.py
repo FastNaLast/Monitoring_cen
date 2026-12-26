@@ -65,7 +65,7 @@ def test_gtin_check_digit(body: str, expected: int) -> None:
         ("46012340", True),         # EAN-8
         ("036000291452", True),     # UPC-A
         ("4006381333931", True),    # эталонный EAN-13
-        ("12345678", True),
+        ("12345670", True),         # EAN-8: контрольная цифра для 1234567 равна 0
         ("460123456789a", False),
         ("", False),
         ("1234567", False),
